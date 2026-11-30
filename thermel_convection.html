@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thermal Convection Simulation — Campfire at Night</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d1c;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom hairline range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fb923c;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px rgba(251, 146, 60, 0.7);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #fdba74;
+    }
+    input[type="range"].cold-slider::-webkit-slider-thumb {
+      background: #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+    input[type="range"].cold-slider::-webkit-slider-thumb:hover {
+      background: #7dd3fc;
+    }
+    /* Custom scrollbar for small screens */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full text-slate-100">
+
+  <!-- Main Interactive Simulation Canvas -->
+  <canvas id="simCanvas" class="block w-full h-full cursor-crosshair"></canvas>
+
+  <!-- Top-Left Title & Live Telemetry Pill -->
+  <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 flex flex-col gap-2 max-w-[calc(100vw-24px)] sm:max-w-md pointer-events-none">
+    <div class="pointer-events-auto bg-slate-950/75 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 shadow-2xl">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-400 animate-pulse shadow-[0_0_8px_#fb923c]"></span>
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white">Natural Thermal Convection</h1>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-300/80 mt-0.5">Buoyancy-driven airflow &amp; convective heat transfer</p>
+        </div>
+        <button id="togglePanelBtn" class="sm:hidden px-2.5 py-1.5 text-xs font-medium bg-white/10 hover:bg-white/20 rounded-xl border border-white/10 transition">
+          Controls
+        </button>
+      </div>
+
+      <!-- Live Telemetry Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-2.5 border-t border-white/10 text-xs">
+        <div class="bg-white/5 rounded-xl px-2.5 py-1.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">ΔT Gradient</div>
+          <div id="telDeltaT" class="font-mono-code font-semibold text-amber-300 text-xs sm:text-sm mt-0.5">540 K</div>
+        </div>
+        <div class="bg-white/5 rounded-xl px-2.5 py-1.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Updraft v<sub>y</sub></div>
+          <div id="telUpdraft" class="font-mono-code font-semibold text-rose-300 text-xs sm:text-sm mt-0.5">3.42 m/s</div>
+        </div>
+        <div class="bg-white/5 rounded-xl px-2.5 py-1.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Heat Rate Q̇</div>
+          <div id="telHeatRate" class="font-mono-code font-semibold text-orange-300 text-xs sm:text-sm mt-0.5">7.50 kW</div>
+        </div>
+        <div class="bg-white/5 rounded-xl px-2.5 py-1.5">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Buoyancy g'</div>
+          <div id="telBuoyancy" class="font-mono-code font-semibold text-sky-300 text-xs sm:text-sm mt-0.5">18.1 m/s²</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right Thermal Resistance Circuit Analogy Inset Card (Matching Image) -->
+  <div id="insetCard" class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 transition-all duration-300 origin-top-right">
+    <div class="bg-white rounded-2xl shadow-[0_12px_35px_rgba(0,0,0,0.55)] border border-slate-200/90 p-2.5 sm:p-3 w-[190px] sm:w-[235px]">
+      <div class="flex items-center justify-between mb-1.5 px-0.5">
+        <span class="text-[10px] sm:text-[11px] font-semibold tracking-tight text-slate-700">Thermal Resistance Model</span>
+        <span id="insetRthBadge" class="font-mono-code text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200/80">R<sub>conv</sub> = 0.07 K/W</span>
+      </div>
+      <!-- Canvas for animated circuit diagram matching top-right inset in photo -->
+      <div class="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-white border border-slate-100">
+        <canvas id="insetCanvas" class="w-full h-full block"></canvas>
+      </div>
+      <div class="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 px-0.5">
+        <span class="flex items-center gap-1"><span class="w-2 h-2 inline-block bg-[#f4be5e] border border-slate-800 rounded-[2px]"></span>T<sub>fire</sub></span>
+        <span class="font-mono-code text-slate-600">Q̇ = ΔT / R<sub>th</sub></span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 inline-block bg-slate-900 rounded-full"></span>T<sub>∞</sub></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Hover / Touch Probe Tooltip -->
+  <div id="probeTooltip" class="fixed z-30 pointer-events-none hidden bg-slate-950/90 backdrop-blur-md border border-white/20 rounded-xl px-3 py-2 text-xs shadow-2xl min-w-[168px]">
+    <div class="flex items-center justify-between border-b border-white/10 pb-1 mb-1.5">
+      <span id="probeZone" class="font-semibold text-amber-300 text-[11px]">Convection Plume</span>
+      <span id="probeCoords" class="font-mono-code text-[10px] text-slate-400">0.0m, 1.2m</span>
+    </div>
+    <div class="space-y-1 font-mono-code text-[11px]">
+      <div class="flex justify-between gap-3">
+        <span class="text-slate-400">Temp (T):</span>
+        <span id="probeTemp" class="text-orange-300 font-semibold">245.0 °C</span>
+      </div>
+      <div class="flex justify-between gap-3">
+        <span class="text-slate-400">Speed |v|:</span>
+        <span id="probeVel" class="text-sky-300 font-semibold">2.84 m/s</span>
+      </div>
+      <div class="flex justify-between gap-3">
+        <span class="text-slate-400">Density ρ:</span>
+        <span id="probeRho" class="text-emerald-300 font-semibold">0.68 kg/m³</span>
+      </div>
+      <div class="flex justify-between gap-3">
+        <span class="text-slate-400">Vector:</span>
+        <span id="probeDir" class="text-rose-300 font-semibold">↑ Rising</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Control Dock -->
+  <div id="controlDock" class="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:bottom-4 z-20 transition-all duration-300">
+    <div class="bg-slate-950/80 backdrop-blur-xl border border-white/15 rounded-2xl p-3 sm:px-5 sm:py-3.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] max-w-4xl mx-auto">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-3.5 lg:gap-6">
+        
+        <!-- Sliders Group -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1 min-w-[260px] sm:min-w-[380px]">
+          <!-- Fire Heat Output Slider -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="fireSlider" class="font-medium text-slate-200 flex items-center gap-1.5">
+                <span class="text-orange-400">🔥</span> Fire Heat Output (Q̇)
+              </label>
+              <span id="fireValueLabel" class="font-mono-code font-semibold text-orange-300 bg-orange-500/15 px-2 py-0.5 rounded-md border border-orange-400/20">7.5 kW</span>
+            </div>
+            <input id="fireSlider" type="range" min="1.0" max="15.0" step="0.1" value="7.5" class="w-full" />
+          </div>
+
+          <!-- Ambient Air Temperature Slider -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="ambientSlider" class="font-medium text-slate-200 flex items-center gap-1.5">
+                <span class="text-sky-400">❄️</span> Ambient Air (T<sub>∞</sub>)
+              </label>
+              <span id="ambientValueLabel" class="font-mono-code font-semibold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-md border border-sky-400/20">8 °C</span>
+            </div>
+            <input id="ambientSlider" type="range" min="-10" max="30" step="1" value="8" class="w-full cold-slider" />
+          </div>
+        </div>
+
+        <!-- Layer Toggles & Playback Actions -->
+        <div class="flex flex-wrap items-center justify-between lg:justify-end gap-1.5 sm:gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/10 lg:pl-5">
+          <button data-layer="streamlines" class="layer-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition flex items-center gap-1.5 bg-sky-500/20 border-sky-400/40 text-sky-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Streamlines
+          </button>
+          <button data-layer="dome" class="layer-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition flex items-center gap-1.5 bg-rose-500/20 border-rose-400/40 text-rose-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Convection Dome
+          </button>
+          <button data-layer="parcels" class="layer-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition flex items-center gap-1.5 bg-amber-500/20 border-amber-400/40 text-amber-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Air Parcels
+          </button>
+          <button data-layer="heatmap" class="layer-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition flex items-center gap-1.5 bg-white/5 border-white/10 text-slate-300 hover:bg-white/10">
+            <span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span> Thermal Field
+          </button>
+          <button data-layer="inset" class="layer-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition flex items-center gap-1.5 bg-indigo-500/20 border-indigo-400/40 text-indigo-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span> R<sub>th</sub> Inset
+          </button>
+
+          <div class="flex items-center gap-1.5 ml-auto lg:ml-1">
+            <button id="playPauseBtn" title="Pause / Resume" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-white/20 border border-white/15 text-white transition">
+              Pause
+            </button>
+            <button id="resetBtn" title="Reset Parameters" class="px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 transition">
+              Reset
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Interactive 2D Thermal Convection Physics Simulation
+     * Reconstructs the nighttime campfire scene, dashed dome boundary,
+     * cool blue inflow streamlines, warm coral updraft plumes, cabin, moon,
+     * pine silhouettes, and top-right thermal resistance analogy inset.
+     */
+    (function () {
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+      const insetCanvas = document.getElementById('insetCanvas');
+      const insetCtx = insetCanvas.getContext('2d');
+
+      // UI Elements
+      const fireSlider = document.getElementById('fireSlider');
+      const ambientSlider = document.getElementById('ambientSlider');
+      const fireValueLabel = document.getElementById('fireValueLabel');
+      const ambientValueLabel = document.getElementById('ambientValueLabel');
+
+      const telDeltaT = document.getElementById('telDeltaT');
+      const telUpdraft = document.getElementById('telUpdraft');
+      const telHeatRate = document.getElementById('telHeatRate');
+      const telBuoyancy = document.getElementById('telBuoyancy');
+      const insetRthBadge = document.getElementById('insetRthBadge');
+
+      const probeTooltip = document.getElementById('probeTooltip');
+      const probeZone = document.getElementById('probeZone');
+      const probeCoords = document.getElementById('probeCoords');
+      const probeTemp = document.getElementById('probeTemp');
+      const probeVel = document.getElementById('probeVel');
+      const probeRho = document.getElementById('probeRho');
+      const probeDir = document.getElementById('probeDir');
+
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const togglePanelBtn = document.getElementById('togglePanelBtn');
+      const controlDock = document.getElementById('controlDock');
+      const insetCard = document.getElementById('insetCard');
+
+      // Simulation State
+      const state = {
+        heatOutputKW: 7.5,     // 1.0 to 15.0 kW
+        ambientTempC: 8,       // -10 to 30 °C
+        paused: false,
+        time: 0,
+        layers: {
+          streamlines: true,
+          dome: true,
+          parcels: true,
+          heatmap: false,
+          inset: true
+        },
+        pointer: {
+          active: false,
+          x: 0,
+          y: 0
+        },
+        width: 0,
+        height: 0,
+        dpr: Math.min(window.devicePixelRatio || 1, 2)
+      };
+
+      // Scene anchor coordinates (computed dynamically on resize)
+      let scene = {
+        cx: 0,
+        groundY: 0,
+        fireBaseY: 0,
+        domeWidth: 0,
+        domeHeight: 0,
+        ellipseRx: 0,
+        ellipseRy: 0
+      };
+
+      // Pre-generated static/twinkling stars
+      const stars = [];
+      function initStars() {
+        stars.length = 0;
+        const count = 135;
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            nx: Math.random(),
+            ny: Math.random() * 0.68,
+            r: Math.random() * 1.5 + 0.5,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.8 + Math.random() * 1.8,
+            bright: Math.random() > 0.82
+          });
+        }
+      }
+      initStars();
+
+      // Air Parcels & Embers for particle convection visualization
+      const airParcels = [];
+      const embers = [];
+
+      function spawnAirParcel(randomProgress = false) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        return {
+          side,
+          // progress t from 0 (far cool inflow) -> 0.45 (reaches fire base) -> 1.0 (rises high in plume)
+          t: randomProgress ? Math.random() : Math.random() * 0.08,
+          lane: Math.random(), // 0..1 determines streamline height/offset
+          size: 2.2 + Math.random() * 2.2,
+          wobbleFreq: 2.5 + Math.random() * 2.5,
+          wobbleAmp: 4 + Math.random() * 9,
+          phase: Math.random() * Math.PI * 2
+        };
+      }
+
+      function spawnEmber(randomLife = false) {
+        return {
+          xOffset: (Math.random() - 0.5) * 44,
+          yOffset: randomLife ? Math.random() * 260 : 0,
+          vx: (Math.random() - 0.5) * 18,
+          vy: 45 + Math.random() * 75,
+          size: 1.2 + Math.random() * 2.1,
+          life: randomLife ? Math.random() : 0,
+          maxLife: 1.8 + Math.random() * 2.2,
+          phase: Math.random() * Math.PI * 2
+        };
+      }
+
+      function initParticles() {
+        airParcels.length = 0;
+        for (let i = 0; i < 85; i++) {
+          airParcels.push(spawnAirParcel(true));
+        }
+        embers.length = 0;
+        for (let i = 0; i < 34; i++) {
+          embers.push(spawnEmber(true));
+        }
+      }
+      initParticles();
+
+      // Physics derivations based on Fire Heat Output (Q̇) and Ambient Temp (T_amb)
+      function getPhysicsMetrics() {
+        const Q = state.heatOutputKW; // kW
+        const Tamb = state.ambientTempC; // °C
+        const TambK = Tamb + 273.15;
+
+        // Effective flame core temperature scales non-linearly with heat output
+        const TcoreC = Tamb + 260 + Math.pow(Q, 0.78) * 64;
+        const deltaT = TcoreC - Tamb;
+
+        // Reduced gravity g' = g * (ΔT / T_amb)
+        const gPrime = 9.81 * (deltaT / TambK);
+
+        // Characteristic plume centerline updraft velocity v_y ~ Q^(1/3) * (ΔT/Tamb)^(1/3)
+        const updraftSpeed = 1.15 * Math.pow(Q, 0.34) * Math.pow(deltaT / 300, 0.28);
+
+        // Radial inflow air velocity near ground
+        const inflowSpeed = updraftSpeed * 0.42;
+
+        // Convective thermal resistance R_th = ΔT / Q_watts
+        const Rth = deltaT / (Q * 1000);
+
+        // Normalized intensity (0.15 to 1.45) for visual scaling
+        const intensity = 0.35 + (Q / 15.0) * 0.95;
+
+        return {
+          Q,
+          Tamb,
+          TambK,
+          TcoreC,
+          deltaT,
+          gPrime,
+          updraftSpeed,
+          inflowSpeed,
+          Rth,
+          intensity
+        };
+      }
+
+      function updateTelemetryUI() {
+        const p = getPhysicsMetrics();
+        fireValueLabel.textContent = `${p.Q.toFixed(1)} kW`;
+        ambientValueLabel.textContent = `${p.Tamb} °C`;
+
+        telDeltaT.textContent = `${Math.round(p.deltaT)} K`;
+        telUpdraft.textContent = `${p.updraftSpeed.toFixed(2)} m/s`;
+        telHeatRate.textContent = `${p.Q.toFixed(2)} kW`;
+        telBuoyancy.textContent = `${p.gPrime.toFixed(1)} m/s²`;
+        insetRthBadge.innerHTML = `R<sub>th</sub> = ${p.Rth.toFixed(3)} K/W`;
+      }
+
+      // Compute local thermodynamic & flow state at any canvas coordinate (x, y)
+      function sampleFieldAt(x, y) {
+        const p = getPhysicsMetrics();
+        const dx = x - scene.cx;
+        const dy = scene.fireBaseY - y; // positive above fire
+        const normX = dx / Math.max(120, scene.domeWidth * 0.5);
+        const normY = dy / Math.max(140, scene.domeHeight);
+
+        // Scale pixels to approximate meters (100px ~ 1m)
+        const metersX = dx / 95;
+        const metersY = Math.max(-0.5, dy / 95);
+
+        // Plume temperature distribution (Gaussian horizontal profile + vertical decay)
+        let T = p.Tamb;
+        let vx = 0;
+        let vy = 0;
+        let zone = 'Ambient Forest Air';
+
+        if (dy >= -35) {
+          // Plume width expands slightly with height
+          const sigmaX = 0.24 + Math.max(0, normY) * 0.28;
+          const radialGauss = Math.exp(-(normX * normX) / (2 * sigmaX * sigmaX));
+          const verticalDecay = Math.exp(-Math.max(0, normY) * 1.15);
+          const plumeHeat = p.deltaT * radialGauss * verticalDecay;
+
+          // Warm dome residual heat
+          const domeDist2 = (normX * normX) / 0.85 + Math.pow((normY - 0.35) / 0.65, 2);
+          const domeHeat = domeDist2 < 1.2 ? p.deltaT * 0.14 * Math.exp(-domeDist2 * 1.4) : 0;
+
+          T = p.Tamb + plumeHeat + domeHeat;
+
+          // Updraft velocity inside plume
+          const plumeVy = p.updraftSpeed * radialGauss * Math.exp(-Math.max(0, normY - 0.15) * 0.75);
+
+          // Inflow velocity near lower sides curving inward & upward
+          const inflowBand = Math.exp(-Math.pow((normY - 0.12) / 0.24, 2));
+          const sideSign = dx >= 0 ? -1 : 1; // flows toward center
+          const horizEnvelope = Math.min(1, Math.abs(normX) * 1.4) * Math.exp(-Math.max(0, Math.abs(normX) - 1.3) * 0.9);
+          const inflowVx = sideSign * p.inflowSpeed * inflowBand * horizEnvelope;
+          const entrainmentVy = p.inflowSpeed * 0.55 * inflowBand * Math.exp(-Math.pow((Math.abs(normX) - 0.45) / 0.35, 2));
+
+          vx = inflowVx;
+          vy = plumeVy + entrainmentVy;
+
+          if (plumeHeat > p.deltaT * 0.25) {
+            zone = 'Hot Buoyant Plume';
+          } else if (domeDist2 < 1.0) {
+            zone = 'Convection Dome Zone';
+          } else if (Math.abs(inflowVx) > p.inflowSpeed * 0.28) {
+            zone = 'Cool Air Inflow Stream';
+          }
+        } else {
+          zone = 'Forest Floor / Ground';
+        }
+
+        // Ideal gas law air density at 1 atm: rho = P / (R_specific * T_kelvin)
+        const Tkelvin = T + 273.15;
+        const rho = 101325 / (287.05 * Tkelvin);
+        const speed = Math.hypot(vx, vy);
+
+        let dirText = '• Calm';
+        if (speed > 0.18) {
+          if (vy > Math.abs(vx) * 1.3) dirText = '↑ Buoyant Rise';
+          else if (vx > 0 && vy > 0.25) dirText = '↗ Inflow & Lift';
+          else if (vx < 0 && vy > 0.25) dirText = '↖ Inflow & Lift';
+          else if (vx > 0) dirText = '→ Right Inflow';
+          else if (vx < 0) dirText = '← Left Inflow';
+        }
+
+        return {
+          metersX,
+          metersY,
+          T,
+          vx,
+          vy,
+          speed,
+          rho,
+          zone,
+          dirText
+        };
+      }
+
+      // Resize Handler
+      function resize() {
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+        // Resize inset canvas
+        const insetRect = insetCanvas.getBoundingClientRect();
+        if (insetRect.width > 0 && insetRect.height > 0) {
+          insetCanvas.width = Math.floor(insetRect.width * state.dpr);
+          insetCanvas.height = Math.floor(insetRect.height * state.dpr);
+          insetCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        }
+
+        // Calculate proportional scene geometry
+        const w = state.width;
+        const h = state.height;
+        scene.cx = w * 0.5;
+        scene.groundY = h * 0.78;
+        scene.fireBaseY = h * 0.80;
+        scene.domeWidth = Math.min(w * 0.44, 430);
+        scene.domeHeight = Math.min(h * 0.50, 390);
+        scene.ellipseRx = Math.min(w * 0.24, 235);
+        scene.ellipseRy = Math.min(h * 0.068, 52);
+      }
+
+      window.addEventListener('resize', resize);
+
+      // ==========================================
+      // DRAWING FUNCTIONS (Matching Reference Art)
+      // ==========================================
+
+      function drawSkyAndMoon() {
+        const w = state.width;
+        const h = state.height;
+
+        // Deep indigo-to-horizon twilight gradient matching reference
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, scene.groundY);
+        skyGrad.addColorStop(0.0, '#090d22');
+        skyGrad.addColorStop(0.45, '#141b3d');
+        skyGrad.addColorStop(0.82, '#2a2e5c');
+        skyGrad.addColorStop(1.0, '#3d3969');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, scene.groundY + 10);
+
+        // Subtle warm glow on horizon from ambient convection
+        const p = getPhysicsMetrics();
+        const horizonGlow = ctx.createRadialGradient(
+          scene.cx, scene.fireBaseY, 10,
+          scene.cx, scene.fireBaseY, Math.max(w * 0.48, 300)
+        );
+        horizonGlow.addColorStop(0, `rgba(255, 130, 65, ${0.18 * p.intensity})`);
+        horizonGlow.addColorStop(0.5, `rgba(180, 95, 115, ${0.08 * p.intensity})`);
+        horizonGlow.addColorStop(1, 'rgba(20, 27, 61, 0)');
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, 0, w, scene.groundY);
+
+        // Twinkling Stars
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const sx = s.nx * w;
+          const sy = s.ny * scene.groundY;
+          const twinkle = 0.45 + 0.55 * Math.sin(state.time * s.speed + s.phase);
+          ctx.fillStyle = s.bright
+            ? `rgba(255, 252, 235, ${0.4 + 0.6 * twinkle})`
+            : `rgba(215, 225, 255, ${0.25 + 0.55 * twinkle})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Full Moon in Top-Left (matching reference placement)
+        const moonX = Math.max(78, w * 0.175);
+        const moonY = Math.max(88, h * 0.195);
+        const moonR = Math.min(28, Math.max(18, w * 0.024));
+
+        const moonHalo = ctx.createRadialGradient(moonX, moonY, moonR * 0.8, moonX, moonY, moonR * 4.2);
+        moonHalo.addColorStop(0, 'rgba(241, 245, 255, 0.26)');
+        moonHalo.addColorStop(0.45, 'rgba(200, 215, 255, 0.08)');
+        moonHalo.addColorStop(1, 'rgba(200, 215, 255, 0)');
+        ctx.fillStyle = moonHalo;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR * 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#eef2f6';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawMountains() {
+        const w = state.width;
+        const gy = scene.groundY;
+
+        // Back distant mountain ridge
+        ctx.fillStyle = '#1b2248';
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(0, gy - hScale(0.14));
+        ctx.lineTo(w * 0.14, gy - hScale(0.24));
+        ctx.lineTo(w * 0.29, gy - hScale(0.11));
+        ctx.lineTo(w * 0.45, gy - hScale(0.25));
+        ctx.lineTo(w * 0.62, gy - hScale(0.13));
+        ctx.lineTo(w * 0.79, gy - hScale(0.24));
+        ctx.lineTo(w * 0.92, gy - hScale(0.14));
+        ctx.lineTo(w, gy - hScale(0.19));
+        ctx.lineTo(w, gy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Mid-ground darker mountain ridge
+        ctx.fillStyle = '#131936';
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(0, gy - hScale(0.08));
+        ctx.lineTo(w * 0.22, gy - hScale(0.18));
+        ctx.lineTo(w * 0.38, gy - hScale(0.07));
+        ctx.lineTo(w * 0.54, gy - hScale(0.17));
+        ctx.lineTo(w * 0.73, gy - hScale(0.08));
+        ctx.lineTo(w * 0.88, gy - hScale(0.17));
+        ctx.lineTo(w, gy - hScale(0.09));
+        ctx.lineTo(w, gy);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function hScale(frac) {
+        return Math.min(state.height * frac, 220);
+      }
+
+      function drawPineTree(x, baseY, height, width, swayOffset) {
+        const tiers = 4;
+        const sway = Math.sin(state.time * 1.4 + swayOffset) * 2.2;
+        ctx.fillStyle = '#070b18';
+
+        // Trunk
+        ctx.fillRect(x - width * 0.08, baseY - height * 0.14, width * 0.16, height * 0.15);
+
+        // Layered triangular pine branches
+        for (let i = 0; i < tiers; i++) {
+          const t0 = i / tiers;
+          const t1 = (i + 1.25) / tiers;
+          const tierBottomY = baseY - height * 0.1 - t0 * (height * 0.72);
+          const tierTopY = baseY - height * 0.1 - Math.min(1, t1) * (height * 0.9);
+          const tierHalfW = width * 0.5 * (1 - t0 * 0.68);
+          const tipSway = sway * ((i + 1) / tiers);
+
+          ctx.beginPath();
+          ctx.moveTo(x + tipSway, tierTopY);
+          ctx.lineTo(x - tierHalfW + tipSway * 0.4, tierBottomY);
+          ctx.lineTo(x + tierHalfW + tipSway * 0.4, tierBottomY);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      function drawForestSilhouettes() {
+        const w = state.width;
+        const gy = scene.groundY + 6;
+        const baseH = Math.min(state.height * 0.36, 290);
+
+        // Left side pine trees (matching composition in photo)
+        drawPineTree(w * 0.10, gy, baseH * 0.96, baseH * 0.36, 0.2);
+        drawPineTree(w * 0.19, gy, baseH * 0.78, baseH * 0.28, 1.1);
+        drawPineTree(w * 0.36, gy - 4, baseH * 0.66, baseH * 0.23, 2.0);
+
+        // Right side pine trees
+        drawPineTree(w * 0.635, gy - 4, baseH * 0.66, baseH * 0.23, 2.7);
+        drawPineTree(w * 0.85, gy, baseH * 1.02, baseH * 0.38, 3.4);
+        drawPineTree(w * 0.94, gy, baseH * 0.74, baseH * 0.27, 4.1);
+      }
+
+      function drawCozyCabin() {
+        const cx = scene.cx - 4;
+        const baseY = scene.groundY - 12;
+        const scale = Math.min(state.width / 1000, state.height / 750);
+        const s = Math.max(0.68, Math.min(1.15, scale));
+
+        const p = getPhysicsMetrics();
+        // Subtle heat-haze shimmer displacement when fire is intense
+        const shimmer = Math.sin(state.time * 7.5) * 1.4 * p.intensity;
+
+        ctx.save();
+        ctx.translate(cx, baseY);
+        ctx.scale(s, s);
+
+        // Cabin log wall silhouette
+        ctx.fillStyle = '#332833';
+        ctx.beginPath();
+        ctx.moveTo(-46, 0);
+        ctx.lineTo(-42 + shimmer * 0.4, -56);
+        ctx.lineTo(0 + shimmer * 0.7, -86);
+        ctx.lineTo(42 + shimmer * 0.4, -56);
+        ctx.lineTo(46, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Horizontal log texture lines
+        ctx.strokeStyle = '#221a24';
+        ctx.lineWidth = 2.5;
+        for (let y = -12; y >= -48; y -= 12) {
+          ctx.beginPath();
+          ctx.moveTo(-43, y);
+          ctx.lineTo(43, y);
+          ctx.stroke();
+        }
+
+        // Chimney on right roof slope
+        ctx.fillStyle = '#1f1822';
+        ctx.fillRect(18 + shimmer * 0.5, -88, 12, 24);
+
+        // Overhanging pitched roof
+        ctx.fillStyle = '#18141e';
+        ctx.beginPath();
+        ctx.moveTo(-58 + shimmer * 0.4, -50);
+        ctx.lineTo(0 + shimmer * 0.8, -94);
+        ctx.lineTo(58 + shimmer * 0.4, -50);
+        ctx.lineTo(50 + shimmer * 0.4, -44);
+        ctx.lineTo(0 + shimmer * 0.8, -83);
+        ctx.lineTo(-50 + shimmer * 0.4, -44);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm glowing 4-pane window (matching reference)
+        const winX = -22 + shimmer * 0.3;
+        const winY = -44;
+        const winW = 20;
+        const winH = 20;
+
+        const winGlow = ctx.createRadialGradient(
+          winX + winW / 2, winY + winH / 2, 2,
+          winX + winW / 2, winY + winH / 2, 28
+        );
+        winGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        winGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = winGlow;
+        ctx.beginPath();
+        ctx.arc(winX + winW / 2, winY + winH / 2, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(winX, winY, winW, winH);
+
+        // Window cross mullions
+        ctx.strokeStyle = '#332833';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(winX + winW / 2, winY);
+        ctx.lineTo(winX + winW / 2, winY + winH);
+        ctx.moveTo(winX, winY + winH / 2);
+        ctx.lineTo(winX + winW, winY + winH / 2);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawGround() {
+        const w = state.width;
+        const h = state.height;
+        const gy = scene.groundY;
+
+        const groundGrad = ctx.createLinearGradient(0, gy - 4, 0, h);
+        groundGrad.addColorStop(0, '#0c1021');
+        groundGrad.addColorStop(0.35, '#090c19');
+        groundGrad.addColorStop(1, '#050710');
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(0, gy - 4, w, h - gy + 4);
+
+        // Warm firelight pool on forest floor
+        const p = getPhysicsMetrics();
+        const firePool = ctx.createRadialGradient(
+          scene.cx, scene.fireBaseY + 8, 12,
+          scene.cx, scene.fireBaseY + 8, scene.ellipseRx * 1.35
+        );
+        firePool.addColorStop(0, `rgba(251, 146, 60, ${0.24 * p.intensity})`);
+        firePool.addColorStop(0.55, `rgba(225, 95, 75, ${0.09 * p.intensity})`);
+        firePool.addColorStop(1, 'rgba(12, 16, 33, 0)');
+        ctx.fillStyle = firePool;
+        ctx.beginPath();
+        ctx.ellipse(scene.cx, scene.fireBaseY + 8, scene.ellipseRx * 1.35, scene.ellipseRy * 1.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawHeatmapOverlay() {
+        if (!state.layers.heatmap) return;
+        const p = getPhysicsMetrics();
+        const cx = scene.cx;
+        const by = scene.fireBaseY;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        // Rising thermal plume gradient
+        const plumeGrad = ctx.createRadialGradient(
+          cx, by - scene.domeHeight * 0.25, 18,
+          cx, by - scene.domeHeight * 0.35, scene.domeHeight * 1.15
+        );
+        const alpha = Math.min(0.45, 0.18 + (p.deltaT / 900) * 0.25);
+        plumeGrad.addColorStop(0, `rgba(255, 90, 40, ${alpha})`);
+        plumeGrad.addColorStop(0.4, `rgba(244, 114, 100, ${alpha * 0.65})`);
+        plumeGrad.addColorStop(0.75, `rgba(120, 80, 160, ${alpha * 0.25})`);
+        plumeGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = plumeGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        // Cool air inflow zones on left and right
+        const coldAlpha = Math.max(0.08, Math.min(0.28, (30 - p.Tamb) / 40 * 0.24));
+        const leftCold = ctx.createLinearGradient(0, scene.groundY - 120, cx - 80, scene.groundY);
+        leftCold.addColorStop(0, `rgba(56, 189, 248, ${coldAlpha})`);
+        leftCold.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = leftCold;
+        ctx.fillRect(0, scene.groundY - 150, cx, 180);
+
+        const rightCold = ctx.createLinearGradient(state.width, scene.groundY - 120, cx + 80, scene.groundY);
+        rightCold.addColorStop(0, `rgba(56, 189, 248, ${coldAlpha})`);
+        rightCold.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = rightCold;
+        ctx.fillRect(cx, scene.groundY - 150, state.width - cx, 180);
+
+        ctx.restore();
+      }
+
+      // Dashed Pink/Coral Convection Dome & Ground Ellipse Ring (Matching Photo)
+      function drawConvectionDome() {
+        if (!state.layers.dome) return;
+        const cx = scene.cx;
+        const by = scene.fireBaseY + 6;
+        const rx = scene.ellipseRx;
+        const ry = scene.ellipseRy;
+        const domeW = scene.domeWidth * 0.46;
+        const domeH = scene.domeHeight;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(232, 134, 138, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 8]);
+        // Animate dash march slowly upward
+        ctx.lineDashOffset = -state.time * 16;
+
+        // 1. Dashed Ground Ellipse Ring around Campfire
+        ctx.beginPath();
+        ctx.ellipse(cx, by, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 2. Dashed Bell-shaped Convection Dome rising from inner base
+        const baseHalfW = rx * 0.62;
+        const topY = by - domeH;
+        ctx.beginPath();
+        ctx.moveTo(cx - baseHalfW, by - 4);
+        ctx.bezierCurveTo(
+          cx - baseHalfW * 1.05, by - domeH * 0.35,
+          cx - domeW * 1.15, topY,
+          cx, topY
+        );
+        ctx.bezierCurveTo(
+          cx + domeW * 1.15, topY,
+          cx + baseHalfW * 1.05, by - domeH * 0.35,
+          cx + baseHalfW, by - 4
+        );
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Helper to draw a curved spline with a crisp arrowhead and animated flow highlight
+      function drawFlowArrow(points, color, lineWidth, speedMultiplier, phaseOffset) {
+        if (points.length < 2) return;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Base translucent streamline curve
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length - 1; i++) {
+          const xc = (points[i].x + points[i + 1].x) / 2;
+          const yc = (points[i].y + points[i + 1].y) / 2;
+          ctx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+        }
+        const last = points[points.length - 1];
+        const prev = points[points.length - 2];
+        ctx.quadraticCurveTo(prev.x, prev.y, last.x, last.y);
+        ctx.stroke();
+
+        // Animated glowing pulse traveling along the streamline
+        const pulseT = ((state.time * speedMultiplier * 0.45 + phaseOffset) % 1 + 1) % 1;
+        const idxFloat = pulseT * (points.length - 1);
+        const idx = Math.min(points.length - 2, Math.floor(idxFloat));
+        const frac = idxFloat - idx;
+        const px = points[idx].x + (points[idx + 1].x - points[idx].x) * frac;
+        const py = points[idx].y + (points[idx + 1].y - points[idx].y) * frac;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.65 * Math.sin(pulseT * Math.PI);
+        ctx.beginPath();
+        ctx.arc(px, py, lineWidth * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Arrowhead at the end of the streamline
+        const angle = Math.atan2(last.y - prev.y, last.x - prev.x);
+        const headLen = Math.max(8, lineWidth * 3.1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        ctx.moveTo(last.x - headLen * Math.cos(angle - 0.52), last.y - headLen * Math.sin(angle - 0.52));
+        ctx.lineTo(last.x, last.y);
+        ctx.lineTo(last.x - headLen * Math.cos(angle + 0.52), last.y - headLen * Math.sin(angle + 0.52));
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Small straight upward convection arrows inside the dome (matching reference)
+      function drawSmallUpwardArrows(p) {
+        const cx = scene.cx;
+        const by = scene.fireBaseY;
+        const offsets = [
+          { dx: -72, dy: -22, h: 28, ph: 0.1 },
+          { dx: -63, dy: -22, h: 28, ph: 0.4 },
+          { dx: -68, dy: -98, h: 30, ph: 0.7 },
+          { dx: -52, dy: -135, h: 32, ph: 0.2 },
+          { dx: -56, dy: -195, h: 32, ph: 0.5 },
+          { dx: -44, dy: -195, h: 32, ph: 0.8 },
+          { dx: -48, dy: -245, h: 28, ph: 0.3 },
+          { dx: 12, dy: -155, h: 32, ph: 0.6 },
+          { dx: 24, dy: -175, h: 32, ph: 0.9 },
+          { dx: 18, dy: -215, h: 30, ph: 0.15 },
+          { dx: 30, dy: -215, h: 30, ph: 0.45 },
+          { dx: 54, dy: -82, h: 30, ph: 0.75 },
+          { dx: 64, dy: -82, h: 30, ph: 0.25 }
+        ];
+
+        const scaleY = scene.domeHeight / 340;
+        const scaleX = scene.domeWidth / 400;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(232, 134, 138, 0.78)';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        for (let i = 0; i < offsets.length; i++) {
+          const item = offsets[i];
+          const floatOffset = ((state.time * p.updraftSpeed * 10 + item.ph * 26) % 26) - 13;
+          const x = cx + item.dx * scaleX;
+          const y0 = by + item.dy * scaleY - floatOffset;
+          const y1 = y0 - item.h * scaleY;
+
+          ctx.beginPath();
+          ctx.moveTo(x, y0);
+          ctx.lineTo(x, y1);
+          ctx.moveTo(x - 4.5, y1 + 6);
+          ctx.lineTo(x, y1);
+          ctx.lineTo(x + 4.5, y1 + 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawStreamlines() {
+        if (!state.layers.streamlines) return;
+        const p = getPhysicsMetrics();
+        const w = state.width;
+        const cx = scene.cx;
+        const gy = scene.groundY;
+
+        // 1. Cool Blue Inflow Streamlines (Left and Right sides curving upward toward fire)
+        const blueColor = 'rgba(56, 165, 240, 0.85)';
+        const inflowSpeed = p.inflowSpeed * 0.9;
+
+        // Left side 4 streamlines
+        const leftConfigs = [
+          { yStart: gy - 122, yMid: gy - 55, yEnd: gy - 92, xEndOffset: -145, ph: 0.0 },
+          { yStart: gy - 92,  yMid: gy - 42, yEnd: gy - 62, xEndOffset: -158, ph: 0.25 },
+          { yStart: gy - 64,  yMid: gy - 32, yEnd: gy - 36, xEndOffset: -172, ph: 0.5 },
+          { yStart: gy - 38,  yMid: gy - 18, yEnd: gy - 14, xEndOffset: -182, ph: 0.75 }
+        ];
+
+        const xReach = Math.min(w * 0.42, 390);
+        const scaleFactor = xReach / 390;
+
+        leftConfigs.forEach((cfg) => {
+          const x0 = cx - xReach;
+          const x3 = cx + cfg.xEndOffset * scaleFactor;
+          const wave = Math.sin(state.time * 2.2 + cfg.ph * 6) * 3;
+          const pts = [
+            { x: x0, y: cfg.yStart },
+            { x: x0 + (x3 - x0) * 0.38, y: cfg.yMid + wave },
+            { x: x0 + (x3 - x0) * 0.72, y: cfg.yMid + 4 - wave },
+            { x: x3, y: cfg.yEnd }
+          ];
+          drawFlowArrow(pts, blueColor, 3.0, inflowSpeed, cfg.ph);
+        });
+
+        // Right side 4 streamlines (mirrored)
+        rightConfigs = leftConfigs.map((cfg, idx) => ({
+          ...cfg,
+          xEndOffset: -cfg.xEndOffset,
+          ph: (cfg.ph + 0.12) % 1
+        }));
+
+        rightConfigs.forEach((cfg) => {
+          const x0 = cx + xReach;
+          const x3 = cx + cfg.xEndOffset * scaleFactor;
+          const wave = Math.sin(state.time * 2.2 + cfg.ph * 6) * 3;
+          const pts = [
+            { x: x0, y: cfg.yStart },
+            { x: x0 + (x3 - x0) * 0.38, y: cfg.yMid + wave },
+            { x: x0 + (x3 - x0) * 0.72, y: cfg.yMid + 4 - wave },
+            { x: x3, y: cfg.yEnd }
+          ];
+          drawFlowArrow(pts, blueColor, 3.0, inflowSpeed, cfg.ph);
+        });
+
+        // 2. Warm Coral/Pink Rising Convection Plume Arrows (Central swirling updrafts)
+        const coralColor = 'rgba(235, 132, 136, 0.88)';
+        const plumeH = Math.min(state.height * 0.64, 490) * (0.78 + p.intensity * 0.22);
+        const plumeSpread = Math.min(w * 0.22, 175);
+        const upSpeed = p.updraftSpeed * 0.42;
+
+        const plumePaths = [
+          { x0: -28, x1: -48, x2: -102, x3: -108, hFrac: 0.84, ph: 0.0 },
+          { x0: -14, x1: -22, x2: -62,  x3: -68,  hFrac: 0.96, ph: 0.18 },
+          { x0: -4,  x1: -18, x2: 14,   x3: -4,   hFrac: 0.78, ph: 0.36 },
+          { x0: 6,   x1: 28,  x2: 24,   x3: 4,    hFrac: 0.98, ph: 0.54 },
+          { x0: 18,  x1: 36,  x2: 72,   x3: 94,   hFrac: 0.94, ph: 0.72 },
+          { x0: 32,  x1: 68,  x2: 96,   x3: 112,  hFrac: 0.82, ph: 0.88 }
+        ];
+
+        const spScale = plumeSpread / 175;
+        plumePaths.forEach((pp, i) => {
+          const sway1 = Math.sin(state.time * 2.4 + i * 1.3) * 8 * p.intensity;
+          const sway2 = Math.cos(state.time * 2.0 + i * 1.7) * 10 * p.intensity;
+          const topY = scene.fireBaseY - plumeH * pp.hFrac;
+          const pts = [
+            { x: cx + pp.x0 * spScale, y: scene.fireBaseY - 38 },
+            { x: cx + pp.x1 * spScale + sway1, y: scene.fireBaseY - plumeH * 0.34 },
+            { x: cx + pp.x2 * spScale + sway2, y: scene.fireBaseY - plumeH * 0.68 },
+            { x: cx + pp.x3 * spScale + sway1 * 0.7, y: topY }
+          ];
+          drawFlowArrow(pts, coralColor, 3.1, upSpeed, pp.ph);
+        });
+
+        // 3. Smaller upward arrows inside the dome
+        drawSmallUpwardArrows(p);
+      }
+
+      // Draw Campfire Logs & Multi-Layered Flickering Flames
+      function drawCampfire() {
+        const p = getPhysicsMetrics();
+        const cx = scene.cx;
+        const by = scene.fireBaseY;
+        const flameScale = 0.62 + (p.Q / 15.0) * 0.68;
+
+        ctx.save();
+        ctx.translate(cx, by);
+
+        // Warm radial ambient glow around logs & flames
+        const fireGlow = ctx.createRadialGradient(0, -28 * flameScale, 6, 0, -28 * flameScale, 130 * flameScale);
+        fireGlow.addColorStop(0, 'rgba(255, 190, 70, 0.42)');
+        fireGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.18)');
+        fireGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = fireGlow;
+        ctx.beginPath();
+        ctx.arc(0, -28 * flameScale, 130 * flameScale, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crossed Wooden Logs (matching the dark brown logs with circular ends in photo)
+        function drawLog(x1, y1, x2, y2, thickness) {
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const len = Math.hypot(x2 - x1, y2 - y1);
+          ctx.save();
+          ctx.translate(x1, y1);
+          ctx.rotate(angle);
+
+          // Log body
+          ctx.fillStyle = '#2d232e';
+          ctx.beginPath();
+          ctx.roundRect(0, -thickness / 2, len, thickness, thickness / 2);
+          ctx.fill();
+
+          // Glowing ember underside highlight
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(thickness * 0.5, -thickness * 0.35);
+          ctx.lineTo(len - thickness * 0.5, -thickness * 0.35);
+          ctx.stroke();
+
+          // Cut circular end-grain cap
+          ctx.fillStyle = '#473847';
+          ctx.beginPath();
+          ctx.arc(len - thickness * 0.45, 0, thickness * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // Back logs
+        drawLog(-56, 8, 52, -16, 16);
+        drawLog(56, 8, -52, -16, 16);
+
+        // Layered Flickering Flame Tongues (Red/Coral outer, Orange mid, Yellow core)
+        const t = state.time * (5.5 + p.updraftSpeed * 1.1);
+        const tongues = [
+          { x: -30, w: 22, h: 66, ph: 0.2, cOuter: '#e15b4f', cMid: '#f59e0b', cInner: '#fef08a' },
+          { x: 28,  w: 22, h: 68, ph: 1.7, cOuter: '#e15b4f', cMid: '#f59e0b', cInner: '#fef08a' },
+          { x: -15, w: 26, h: 86, ph: 3.1, cOuter: '#ea580c', cMid: '#fb923c', cInner: '#fef9c3' },
+          { x: 14,  w: 25, h: 82, ph: 4.4, cOuter: '#ea580c', cMid: '#fb923c', cInner: '#fef9c3' },
+          { x: 0,   w: 30, h: 102, ph: 2.3, cOuter: '#ef4444', cMid: '#f97316', cInner: '#ffffff' }
+        ];
+
+        tongues.forEach((fg) => {
+          const fw = fg.w * flameScale;
+          const fh = fg.h * flameScale * (0.92 + 0.08 * Math.sin(t + fg.ph));
+          const tipX = fg.x * flameScale + Math.sin(t * 1.15 + fg.ph) * 7 * flameScale;
+          const baseX = fg.x * flameScale;
+
+          // Outer flame layer
+          ctx.fillStyle = fg.cOuter;
+          ctx.beginPath();
+          ctx.moveTo(baseX - fw * 0.55, -4);
+          ctx.quadraticCurveTo(baseX - fw * 0.72, -fh * 0.45, tipX, -fh);
+          ctx.quadraticCurveTo(baseX + fw * 0.72, -fh * 0.45, baseX + fw * 0.55, -4);
+          ctx.closePath();
+          ctx.fill();
+
+          // Middle flame layer
+          ctx.fillStyle = fg.cMid;
+          ctx.beginPath();
+          ctx.moveTo(baseX - fw * 0.36, -4);
+          ctx.quadraticCurveTo(baseX - fw * 0.48, -fh * 0.38, tipX * 0.92, -fh * 0.76);
+          ctx.quadraticCurveTo(baseX + fw * 0.48, -fh * 0.38, baseX + fw * 0.36, -4);
+          ctx.closePath();
+          ctx.fill();
+
+          // Bright yellow-white core
+          ctx.fillStyle = fg.cInner;
+          ctx.beginPath();
+          ctx.moveTo(baseX - fw * 0.18, -4);
+          ctx.quadraticCurveTo(baseX - fw * 0.24, -fh * 0.25, tipX * 0.85, -fh * 0.48);
+          ctx.quadraticCurveTo(baseX + fw * 0.24, -fh * 0.25, baseX + fw * 0.18, -4);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        // Foreground crossed logs overlapping bottom of flames
+        drawLog(-58, 12, 54, -8, 17);
+        drawLog(58, 12, -54, -8, 17);
+
+        ctx.restore();
+      }
+
+      // Draw Lagrangian Air Parcels (cool blue sinking/inflowing -> heating -> warm coral rising)
+      function updateAndDrawParticles(dt) {
+        const p = getPhysicsMetrics();
+        const cx = scene.cx;
+        const gy = scene.groundY;
+        const by = scene.fireBaseY;
+        const xReach = Math.min(state.width * 0.44, 420);
+        const plumeH = Math.min(state.height * 0.66, 510);
+
+        // 1. Air Density / Temperature Parcels
+        for (let i = 0; i < airParcels.length; i++) {
+          const ap = airParcels[i];
+          // Speed accelerates as parcel heats up near the fire
+          const speedFactor = ap.t < 0.45 ? p.inflowSpeed * 0.14 : p.updraftSpeed * 0.13;
+          ap.t += dt * speedFactor;
+
+          if (ap.t >= 1.0) {
+            airParcels[i] = spawnAirParcel(false);
+            continue;
+          }
+
+          if (!state.layers.parcels) continue;
+
+          let px, py;
+          if (ap.t < 0.45) {
+            // Inflow phase along forest floor toward campfire
+            const u = ap.t / 0.45; // 0..1
+            const easeU = u * (0.75 + 0.25 * u);
+            const startX = cx + ap.side * xReach;
+            const endX = cx + ap.side * (22 + ap.lane * 36);
+            px = startX + (endX - startX) * easeU;
+            // Sinks slightly then curves upward as it nears fire
+            const startY = gy - 125 + ap.lane * 105;
+            const endY = by - 14 - (1 - ap.lane) * 28;
+            py = startY + (endY - startY) * Math.pow(u, 0.85) + Math.sin(u * Math.PI) * 14;
+          } else {
+            // Buoyant updraft phase rising & expanding
+            const u = (ap.t - 0.45) / 0.55; // 0..1
+            const spread = (18 + ap.lane * 36) + u * (55 + ap.lane * 65);
+            const swirl = Math.sin(state.time * ap.wobbleFreq + ap.phase + u * 5) * ap.wobbleAmp * (0.4 + u);
+            px = cx + ap.side * spread * (0.35 + 0.65 * Math.sin(u * Math.PI * 0.65)) + swirl;
+            py = (by - 20) - u * plumeH;
+          }
+
+          // Color transitions smoothly from cool blue (#38bdf8) to warm orange-coral (#fb7185 / #fb923c)
+          const heatMix = Math.max(0, Math.min(1, (ap.t - 0.30) / 0.25));
+          const r = Math.round(56 + (251 - 56) * heatMix);
+          const g = Math.round(189 + (125 - 189) * heatMix);
+          const b = Math.round(248 + (115 - 248) * heatMix);
+          // Parcel expands as it heats up (ideal gas thermal expansion)
+          const radius = ap.size * (1 + heatMix * 0.45);
+          const alpha = Math.sin(ap.t * Math.PI) * 0.78;
+
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. Glowing Fire Embers rising in the core plume
+        for (let i = 0; i < embers.length; i++) {
+          const em = embers[i];
+          em.life += dt;
+          if (em.life >= em.maxLife) {
+            embers[i] = spawnEmber(false);
+            continue;
+          }
+          const u = em.life / em.maxLife;
+          em.yOffset += dt * em.vy * (0.65 + p.updraftSpeed * 0.22);
+          const ex = cx + em.xOffset + Math.sin(state.time * 3.5 + em.phase) * 18 * u;
+          const ey = by - 25 - em.yOffset;
+          const alpha = (1 - u) * 0.9;
+
+          ctx.fillStyle = `rgba(253, 186, 116, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, em.size * (1 - u * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ==========================================
+      // TOP-RIGHT THERMAL RESISTANCE INSET DIAGRAM
+      // ==========================================
+      function drawThermalInset() {
+        if (!state.layers.inset) return;
+        const rect = insetCanvas.getBoundingClientRect();
+        const w = rect.width;
+        const h = rect.height;
+        if (w <= 0 || h <= 0) return;
+
+        const p = getPhysicsMetrics();
+        insetCtx.clearRect(0, 0, w, h);
+        insetCtx.fillStyle = '#ffffff';
+        insetCtx.fillRect(0, 0, w, h);
+
+        // Central striped convective boundary-layer block (5 vertical bands: 3 pink, 2 pale)
+        const boxW = w * 0.58;
+        const boxH = h * 0.66;
+        const boxX = (w - boxW) * 0.5;
+        const boxY = (h - boxH) * 0.5;
+        const stripeCount = 5;
+        const stripeW = boxW / stripeCount;
+
+        for (let i = 0; i < stripeCount; i++) {
+          insetCtx.fillStyle = i % 2 === 0 ? '#f7dada' : '#fcf1f1';
+          insetCtx.fillRect(boxX + i * stripeW, boxY, stripeW + 0.5, boxH);
+        }
+
+        // Coordinates for terminals and wavy thermal resistor path (matching photo)
+        const midY = h * 0.5;
+        const leftNodeX = w * 0.11;
+        const rightNodeX = w * 0.89;
+        const waveStartX = boxX + stripeW * 0.15;
+        const waveEndX = boxX + boxW - stripeW * 0.15;
+        const waveLen = waveEndX - waveStartX;
+        const amp = boxH * 0.21;
+
+        // Draw golden-orange wavy resistor line
+        insetCtx.save();
+        insetCtx.strokeStyle = '#e7b354';
+        insetCtx.lineWidth = 3.2;
+        insetCtx.lineCap = 'round';
+        insetCtx.lineJoin = 'round';
+
+        insetCtx.beginPath();
+        insetCtx.moveTo(leftNodeX, midY);
+        insetCtx.lineTo(waveStartX, midY);
+
+        const steps = 64;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const x = waveStartX + u * waveLen;
+          // 2.5 full sine oscillations matching the reference illustration
+          const y = midY + Math.sin(u * Math.PI * 5) * amp;
+          insetCtx.lineTo(x, y);
+        }
+
+        insetCtx.lineTo(rightNodeX, midY);
+        insetCtx.stroke();
+
+        // Animated heat-flux pulse traveling from Hot Square (T_fire) to Cold Circle (T_amb)
+        const pulseSpeed = 0.35 + (p.Q / 15.0) * 1.15;
+        const pulseU = (state.time * pulseSpeed) % 1;
+        let px, py;
+        const totalSpan = rightNodeX - leftNodeX;
+        px = leftNodeX + pulseU * totalSpan;
+        if (px >= waveStartX && px <= waveEndX) {
+          const wu = (px - waveStartX) / waveLen;
+          py = midY + Math.sin(wu * Math.PI * 5) * amp;
+        } else {
+          py = midY;
+        }
+
+        insetCtx.fillStyle = '#ea580c';
+        insetCtx.beginPath();
+        insetCtx.arc(px, py, 4.2, 0, Math.PI * 2);
+        insetCtx.fill();
+        insetCtx.fillStyle = '#fef08a';
+        insetCtx.beginPath();
+        insetCtx.arc(px, py, 2.0, 0, Math.PI * 2);
+        insetCtx.fill();
+
+        // Left Terminal: Orange-gold square with crisp dark border (Hot Source T_fire)
+        const sqSize = Math.min(18, w * 0.085);
+        insetCtx.fillStyle = '#f4be5e';
+        insetCtx.strokeStyle = '#111827';
+        insetCtx.lineWidth = 2.0;
+        insetCtx.fillRect(leftNodeX - sqSize / 2, midY - sqSize / 2, sqSize, sqSize);
+        insetCtx.strokeRect(leftNodeX - sqSize / 2, midY - sqSize / 2, sqSize, sqSize);
+
+        // Right Terminal: Solid black circle (Ambient Sink T_infinity)
+        const circR = sqSize * 0.54;
+        insetCtx.fillStyle = '#090d16';
+        insetCtx.beginPath();
+        insetCtx.arc(rightNodeX, midY, circR, 0, Math.PI * 2);
+        insetCtx.fill();
+
+        insetCtx.restore();
+      }
+
+      // Draw subtle crosshair at active probe position
+      function drawProbeIndicator() {
+        if (!state.pointer.active) return;
+        const { x, y } = state.pointer;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.moveTo(x - 11, y);
+        ctx.lineTo(x + 11, y);
+        ctx.moveTo(x, y - 11);
+        ctx.lineTo(x, y + 11);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Update probe tooltip text and screen position
+      function updateProbeTooltip() {
+        if (!state.pointer.active) {
+          probeTooltip.classList.add('hidden');
+          return;
+        }
+        const { x, y } = state.pointer;
+        const sample = sampleFieldAt(x, y);
+
+        probeTooltip.classList.remove('hidden');
+        probeZone.textContent = sample.zone;
+        probeCoords.textContent = `${sample.metersX >= 0 ? '+' : ''}${sample.metersX.toFixed(1)}m, ${sample.metersY.toFixed(1)}m`;
+        probeTemp.textContent = `${sample.T.toFixed(1)} °C`;
+        probeVel.textContent = `${sample.speed.toFixed(2)} m/s`;
+        probeRho.textContent = `${sample.rho.toFixed(2)} kg/m³`;
+        probeDir.textContent = sample.dirText;
+
+        // Keep tooltip inside viewport bounds
+        const tipW = 185;
+        const tipH = 118;
+        let left = x + 16;
+        let top = y - tipH - 12;
+        if (left + tipW > state.width - 10) left = x - tipW - 16;
+        if (top < 10) top = y + 18;
+        probeTooltip.style.left = `${Math.max(10, left)}px`;
+        probeTooltip.style.top = `${Math.max(10, top)}px`;
+      }
+
+      // ==========================================
+      // MAIN ANIMATION LOOP
+      // ==========================================
+      let lastTimestamp = 0;
+
+      function animate(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+        const dt = Math.min(rawDt, 0.05);
+
+        if (!state.paused) {
+          state.time += dt;
+        }
+
+        // Render layered nighttime convection scene
+        ctx.clearRect(0, 0, state.width, state.height);
+        drawSkyAndMoon();
+        drawMountains();
+        drawForestSilhouettes();
+        drawGround();
+        drawHeatmapOverlay();
+        drawCozyCabin();
+        drawConvectionDome();
+        drawStreamlines();
+        updateAndDrawParticles(state.paused ? 0 : dt);
+        drawCampfire();
+        drawProbeIndicator();
+        drawThermalInset();
+
+        if (state.pointer.active) {
+          updateProbeTooltip();
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // ==========================================
+      // EVENT LISTENERS & UI CONTROLS
+      // ==========================================
+      fireSlider.addEventListener('input', (e) => {
+        state.heatOutputKW = parseFloat(e.target.value);
+        updateTelemetryUI();
+      });
+
+      ambientSlider.addEventListener('input', (e) => {
+        state.ambientTempC = parseInt(e.target.value, 10);
+        updateTelemetryUI();
+      });
+
+      // Layer toggle buttons
+      document.querySelectorAll('.layer-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const layer = btn.getAttribute('data-layer');
+          state.layers[layer] = !state.layers[layer];
+          const active = state.layers[layer];
+
+          if (active) {
+            btn.classList.add('active');
+            btn.classList.remove('bg-white/5', 'border-white/10', 'text-slate-300');
+            if (layer === 'streamlines') btn.classList.add('bg-sky-500/20', 'border-sky-400/40', 'text-sky-200');
+            if (layer === 'dome') btn.classList.add('bg-rose-500/20', 'border-rose-400/40', 'text-rose-200');
+            if (layer === 'parcels') btn.classList.add('bg-amber-500/20', 'border-amber-400/40', 'text-amber-200');
+            if (layer === 'heatmap') btn.classList.add('bg-orange-500/20', 'border-orange-400/40', 'text-orange-200');
+            if (layer === 'inset') btn.classList.add('bg-indigo-500/20', 'border-indigo-400/40', 'text-indigo-200');
+          } else {
+            btn.classList.remove(
+              'active',
+              'bg-sky-500/20', 'border-sky-400/40', 'text-sky-200',
+              'bg-rose-500/20', 'border-rose-400/40', 'text-rose-200',
+              'bg-amber-500/20', 'border-amber-400/40', 'text-amber-200',
+              'bg-orange-500/20', 'border-orange-400/40', 'text-orange-200',
+              'bg-indigo-500/20', 'border-indigo-400/40', 'text-indigo-200'
+            );
+            btn.classList.add('bg-white/5', 'border-white/10', 'text-slate-300');
+          }
+
+          if (layer === 'inset') {
+            insetCard.style.opacity = active ? '1' : '0';
+            insetCard.style.pointerEvents = active ? 'auto' : 'none';
+            insetCard.style.transform = active ? 'scale(1)' : 'scale(0.92)';
+          }
+        });
+      });
+
+      playPauseBtn.addEventListener('click', () => {
+        state.paused = !state.paused;
+        playPauseBtn.textContent = state.paused ? 'Play' : 'Pause';
+        playPauseBtn.classList.toggle('bg-orange-500/30', state.paused);
+        playPauseBtn.classList.toggle('border-orange-400/50', state.paused);
+      });
+
+      resetBtn.addEventListener('click', () => {
+        state.heatOutputKW = 7.5;
+        state.ambientTempC = 8;
+        fireSlider.value = '7.5';
+        ambientSlider.value = '8';
+        state.paused = false;
+        playPauseBtn.textContent = 'Pause';
+        playPauseBtn.classList.remove('bg-orange-500/30', 'border-orange-400/50');
+        initParticles();
+        updateTelemetryUI();
+      });
+
+      // Mobile controls collapse toggle
+      let mobileDockVisible = true;
+      togglePanelBtn.addEventListener('click', () => {
+        mobileDockVisible = !mobileDockVisible;
+        controlDock.style.display = mobileDockVisible ? 'block' : 'none';
+      });
+
+      // Mouse & Touch Probe Interactions on Canvas
+      canvas.addEventListener('mousemove', (e) => {
+        state.pointer.active = true;
+        state.pointer.x = e.clientX;
+        state.pointer.y = e.clientY;
+        updateProbeTooltip();
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        state.pointer.active = false;
+        probeTooltip.classList.add('hidden');
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          state.pointer.active = true;
+          state.pointer.x = e.touches[0].clientX;
+          state.pointer.y = e.touches[0].clientY;
+          updateProbeTooltip();
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) {
+          state.pointer.active = true;
+          state.pointer.x = e.touches[0].clientX;
+          state.pointer.y = e.touches[0].clientY;
+          updateProbeTooltip();
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', () => {
+        setTimeout(() => {
+          state.pointer.active = false;
+          probeTooltip.classList.add('hidden');
+        }, 1400);
+      });
+
+      // Initialize on window load
+      window.onload = function () {
+        resize();
+        updateTelemetryUI();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
